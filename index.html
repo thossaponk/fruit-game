@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>งับผลไม้ให้ทัน! — เกมบูธ SRRU</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  /* ── Design tokens (ธีมงานวัด/คาร์นิวัลกลางคืน) ── */
+  :root{
+    --bg-deep:#1A0B2E;
+    --bg-mid:#2D1B4E;
+    --gold:#FFD23F;
+    --pink:#FF4D8D;
+    --mint:#35E0A1;
+    --tang:#FF8A3D;
+    --cream:#FFF6E9;
+    --shadow:0 12px 40px rgba(0,0,0,.45);
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;overflow:hidden;font-family:'Kanit',system-ui,sans-serif;background:var(--bg-deep);color:var(--cream);}
+  #app{position:fixed;inset:0;}
+
+  /* กล้อง + สนามเล่น */
+  #stage{position:absolute;inset:0;background:radial-gradient(circle at 50% 30%,var(--bg-mid),var(--bg-deep) 70%);}
+  video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;}
+  canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+
+  /* ── Overlay ทั่วไป ── */
+  .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;padding:24px;gap:18px;z-index:10;}
+  .glass{background:rgba(26,11,46,.72);backdrop-filter:blur(10px);border:2px solid rgba(255,210,63,.35);
+    border-radius:28px;padding:40px 48px;box-shadow:var(--shadow);max-width:min(680px,92vw);}
+
+  h1{font-weight:800;font-size:clamp(34px,7vw,72px);line-height:1.05;letter-spacing:-1px;}
+  .accent{color:var(--gold);}
+  .sub{font-weight:600;font-size:clamp(16px,2.6vw,24px);opacity:.9;margin-top:6px;}
+
+  .hands{font-size:clamp(60px,14vw,120px);line-height:1;filter:drop-shadow(0 6px 16px rgba(0,0,0,.5));
+    animation:wave 1.4s ease-in-out infinite;}
+  @keyframes wave{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
+
+  .btn{font-family:inherit;font-weight:800;font-size:clamp(20px,3vw,28px);color:var(--bg-deep);
+    background:linear-gradient(180deg,var(--gold),var(--tang));border:none;border-radius:999px;
+    padding:18px 44px;cursor:pointer;box-shadow:0 8px 0 rgba(0,0,0,.25),var(--shadow);
+    transition:transform .08s ease;}
+  .btn:active{transform:translateY(4px);box-shadow:0 4px 0 rgba(0,0,0,.25);}
+  .btn-alt{background:linear-gradient(180deg,var(--mint),#1FB07A);color:#0A2A1E;
+    font-size:clamp(18px,2.6vw,24px);padding:14px 36px;}
+
+  /* ── HUD ตอนเล่น ── */
+  .hud{position:absolute;inset:0;z-index:8;pointer-events:none;}
+  .hud-top{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:22px 28px;}
+  .pill{background:rgba(26,11,46,.7);backdrop-filter:blur(6px);border-radius:20px;padding:10px 22px;
+    border:2px solid rgba(255,255,255,.12);box-shadow:var(--shadow);}
+  .pill .label{font-size:13px;font-weight:600;letter-spacing:1px;opacity:.7;text-transform:uppercase;}
+  .pill .val{font-size:clamp(30px,5vw,48px);font-weight:800;line-height:1;}
+  .score .val{color:var(--gold);}
+
+  /* แถบเวลา */
+  .timerwrap{width:min(46vw,420px);}
+  .timerbar{height:16px;border-radius:999px;background:rgba(255,255,255,.15);overflow:hidden;margin-top:8px;}
+  .timerfill{height:100%;background:linear-gradient(90deg,var(--mint),var(--gold));border-radius:999px;transition:width .1s linear;}
+  .timerwrap.low .timerfill{background:linear-gradient(90deg,var(--tang),var(--pink));}
+  .timerwrap.low .val{color:var(--pink);}
+
+  /* combo กลางบน */
+  .combo{position:absolute;top:20%;left:50%;transform:translateX(-50%);text-align:center;
+    opacity:0;transition:opacity .15s;}
+  .combo.show{opacity:1;}
+  .combo .x{font-size:clamp(50px,10vw,96px);font-weight:800;color:var(--pink);
+    text-shadow:0 4px 0 var(--gold),0 10px 30px rgba(0,0,0,.5);animation:pop .3s ease;}
+  .combo .txt{font-weight:700;font-size:clamp(16px,2.4vw,22px);letter-spacing:2px;color:var(--gold);}
+  @keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
+
+  /* countdown ยักษ์ */
+  .count{font-size:clamp(140px,34vw,340px);font-weight:800;line-height:1;color:var(--gold);
+    text-shadow:0 8px 0 var(--pink),0 22px 60px rgba(0,0,0,.6);animation:pop .5s ease;}
+  .count-hint{font-weight:700;font-size:clamp(18px,3vw,30px);color:var(--cream);}
+
+  /* กรอบยกมือค้าง (ARMING) */
+  .armhint .hands{animation:none;}
+  .ring{width:clamp(120px,26vw,220px);height:clamp(120px,26vw,220px);margin:8px auto;border-radius:50%;
+    border:10px solid rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;position:relative;}
+  .ring svg{position:absolute;inset:-10px;transform:rotate(-90deg);}
+  .ring circle{fill:none;stroke:var(--mint);stroke-width:10;stroke-linecap:round;}
+
+  /* GAME OVER สถิติ */
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:22px 0;}
+  .stat{background:rgba(255,255,255,.06);border-radius:18px;padding:16px 12px;}
+  .stat .n{font-size:clamp(30px,6vw,52px);font-weight:800;color:var(--gold);line-height:1;}
+  .stat .l{font-size:14px;font-weight:600;opacity:.8;margin-top:6px;}
+  .best{color:var(--mint);font-weight:700;font-size:clamp(18px,3vw,26px);}
+  .newbest{display:inline-block;background:var(--pink);color:#fff;font-weight:800;padding:6px 18px;
+    border-radius:999px;margin-bottom:10px;animation:pop .5s ease;}
+
+  .loading .spinner{width:56px;height:56px;border:6px solid rgba(255,255,255,.2);border-top-color:var(--gold);
+    border-radius:50%;animation:spin 1s linear infinite;margin:0 auto;}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .err{color:var(--pink);font-weight:600;}
+
+  .brand{position:absolute;bottom:16px;left:0;right:0;text-align:center;font-size:13px;font-weight:600;
+    opacity:.5;letter-spacing:2px;z-index:11;}
+
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <video ref="video" playsinline autoplay muted></video>
+    <canvas ref="canvas"></canvas>
+  </div>
+
+  <!-- HUD ตอนเล่น -->
+  <div class="hud" v-show="state==='PLAYING'">
+    <div class="hud-top">
+      <div class="pill score"><div class="label">คะแนน</div><div class="val">{{ score }}</div></div>
+      <div class="pill timerwrap" :class="{low:timeLeft<=10}">
+        <div class="label">เวลา</div>
+        <div class="val">{{ Math.ceil(timeLeft) }}s</div>
+        <div class="timerbar"><div class="timerfill" :style="{width:(timeLeft/ROUND*100)+'%'}"></div></div>
+      </div>
+    </div>
+    <div class="combo" :class="{show:streak>=2}">
+      <div class="x">🔥{{ streak }}</div>
+      <div class="txt">ต่อเนื่อง!</div>
+    </div>
+  </div>
+
+  <!-- โหลดกล้อง/โมเดล -->
+  <div class="overlay loading" v-if="state==='LOADING'">
+    <div class="glass">
+      <div class="spinner"></div>
+      <div class="sub" style="margin-top:18px">{{ loadingMsg }}</div>
+      <div v-if="errorMsg" class="err" style="margin-top:14px">{{ errorMsg }}</div>
+    </div>
+  </div>
+
+  <!-- ปุ่มเปิดกล้อง -->
+  <div class="overlay" v-if="state==='START'">
+    <div class="glass">
+      <div class="hands">🍉🍎🍌</div>
+      <h1>งับผลไม้<br><span class="accent">ให้ทัน!</span></h1>
+      <div class="sub">อ้าปากงับผลไม้ที่ร่วงลงมา ระวังระเบิด 💣</div>
+      <button class="btn" @click="init" style="margin-top:24px">▶ เปิดกล้องเริ่มเล่น</button>
+      <div v-if="errorMsg" class="err" style="margin-top:14px">{{ errorMsg }}</div>
+    </div>
+  </div>
+
+  <!-- IDLE: รอผู้เล่นยกสองมือ -->
+  <div class="overlay" v-if="state==='IDLE'">
+    <div class="glass">
+      <div class="hands">🙌</div>
+      <h1>ยกสองมือขึ้น<br><span class="accent">ค้างไว้เพื่อเริ่ม</span></h1>
+      <div class="sub">ยืนหน้ากล้อง แล้วชูสองมือขึ้นเหนือหัว</div>
+      <button class="btn btn-alt" @click="manualStart" style="margin-top:22px">▶ กดเริ่มเลย</button>
+      <div class="sub" style="font-size:14px;opacity:.6;margin-top:2px">(เผื่อกล้องจับมือไม่เจอ)</div>
+    </div>
+  </div>
+
+  <!-- ARMING: ยกมือค้าง / นับถอยหลัง -->
+  <div class="overlay armhint" v-if="state==='ARMING'">
+    <div v-if="countdownNum>0">
+      <div class="count">{{ countdownNum }}</div>
+      <div class="count-hint">เตรียมอ้าปาก!</div>
+    </div>
+    <div v-else class="glass">
+      <div class="hands">🙌</div>
+      <div class="sub" style="font-size:clamp(20px,3.4vw,30px);font-weight:700">ยกสองมือค้างไว้...</div>
+      <div class="ring">
+        <svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="90"
+          :stroke-dasharray="565" :stroke-dashoffset="565*(1-holdProgress)"/></svg>
+        <div class="hands" style="font-size:clamp(40px,9vw,80px)">✋</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GAME OVER -->
+  <div class="overlay" v-if="state==='GAME_OVER'">
+    <div class="glass">
+      <div v-if="isNewBest" class="newbest">🎉 ทำลายสถิติใหม่!</div>
+      <h1 style="font-size:clamp(28px,6vw,56px)">หมดเวลา!</h1>
+      <div class="stats">
+        <div class="stat"><div class="n">{{ score }}</div><div class="l">คะแนน</div></div>
+        <div class="stat"><div class="n">{{ eaten }}</div><div class="l">ผลไม้ที่กิน</div></div>
+        <div class="stat"><div class="n">{{ bestCombo }}</div><div class="l">ต่อเนื่องสูงสุด</div></div>
+      </div>
+      <div class="best">🏆 สถิติสูงสุด: {{ highScore }}</div>
+      <button class="btn" @click="manualStart" style="margin-top:20px">🔁 เล่นอีกครั้ง</button>
+      <div class="sub" style="font-size:15px;opacity:.7;margin-top:6px">หรือยกสองมือขึ้นเพื่อเริ่มใหม่</div>
+    </div>
+  </div>
+
+  <div class="brand">SRRU · FRUIT CATCHER</div>
+</div>
+
+<script type="module">
+import { createApp, ref, computed } from "https://cdn.jsdelivr.net/npm/vue@3.4.38/dist/vue.esm-browser.prod.js";
+import { FilesetResolver, HandLandmarker, FaceLandmarker }
+  from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+createApp({
+  setup() {
+    // ── ค่าปรับแต่งเกม (จูนได้ตามหน้างาน) ──
+    const ROUND = 30;              // เวลาเล่นต่อรอบ (วินาที)
+    const HOLD_SEC = 1.0;          // ต้องยกสองมือค้างกี่วิ ก่อนเริ่มนับถอยหลัง
+    const COUNTDOWN = 5;           // นับถอยหลังกี่วิ
+    const JAW_OPEN = 0.4;          // อ้าปากถึงเกณฑ์ไหนถึงนับว่า "งับ" (อัตราส่วนสูง/กว้างปาก; อ้าง่ายขึ้น=ลดค่านี้)
+    const EAT_RADIUS = 95;         // รัศมีปากที่งับโดนผลไม้ (px ในพิกัดวิดีโอ)
+    const HANDS_UP_Y = 0.45;       // ข้อมือต้องอยู่สูงกว่าเส้นนี้ (0=บนสุด)
+    const SPAWN_MS = 750;          // ความถี่ปล่อยผลไม้เริ่มต้น
+    // ผลไม้ดี: สีทึบสด เห็นชัดทุกพื้นหลัง (ไม่พึ่งฟอนต์อีโมจิ)
+    const GOOD = ["🍎","🍌","🍊","🍉","🍇","🍓","🍑","🍍"];
+    const BAD  = ["💣","🌶️"];
+
+    // ── สถานะ UI (reactive) ──
+    const state = ref("START");    // START→LOADING→IDLE→ARMING→PLAYING→GAME_OVER
+    const loadingMsg = ref("กำลังโหลด...");
+    const errorMsg = ref("");
+    const score = ref(0), streak = ref(0), bestCombo = ref(0), eaten = ref(0);
+    const timeLeft = ref(ROUND), countdownNum = ref(0), holdProgress = ref(0);
+    const highScore = ref(loadBest()), isNewBest = ref(false);
+
+    // ── refs องค์ประกอบ ──
+    const video = ref(null), canvas = ref(null);
+
+    // ── ตัวแปรภายใน (ไม่ reactive เพื่อความลื่นของลูป) ──
+    let ctx, hand, face, W = 1280, H = 720, S = 1;
+    let fruits = [], particles = [], lastSpawn = 0, playStart = 0, armStart = 0, ranHoldSince = 0, lastDetect = 0;
+    let mouth = null, jaw = 0, lastComboFlash = 0;
+    let decorInit = false;
+
+    function loadBest(){ try{ return +localStorage.getItem("fc_best")||0 }catch{ return 0 } }
+    function saveBest(v){ try{ localStorage.setItem("fc_best",v) }catch{} }
+
+    // พยายามปิด auto-exposure/white-balance ของกล้อง เท่าที่เครื่องรองรับ (ไม่รองรับก็ข้าม)
+    function lockCameraExposure(stream){
+      try{
+        const track = stream.getVideoTracks()[0];
+        if(!track || !track.getCapabilities) return;
+        const cap = track.getCapabilities();
+        const adv = {};
+        if(cap.exposureMode && cap.exposureMode.includes("manual")){
+          adv.exposureMode = "manual";
+          if(cap.exposureTime) adv.exposureTime =
+            (cap.exposureTime.min + cap.exposureTime.max) / 2;
+        }
+        if(cap.whiteBalanceMode && cap.whiteBalanceMode.includes("manual"))
+          adv.whiteBalanceMode = "manual";
+        if(cap.focusMode && cap.focusMode.includes("continuous"))
+          adv.focusMode = "continuous";
+        if(Object.keys(adv).length)
+          track.applyConstraints({ advanced:[adv] }).catch(()=>{});
+      }catch{}
+    }
+
+    // ── เริ่มระบบ: ขอกล้อง + โหลดโมเดล ──
+    async function init(){
+      state.value = "LOADING";
+      errorMsg.value = "";
+      try{
+        loadingMsg.value = "กำลังขอสิทธิ์กล้อง...";
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video:{ width:{ideal:640}, height:{ideal:480}, facingMode:"user" }, audio:false
+        });
+        video.value.srcObject = stream;
+        await video.value.play();
+        lockCameraExposure(stream);   // พยายามล็อกแสง กันภาพค่อยๆ สว่างจนผลไม้จาง
+        W = video.value.videoWidth || 640;
+        H = video.value.videoHeight || 480;
+        S = H/720;                    // สเกลให้ขนาด/ความเร็วผลไม้คงที่ทุกความละเอียด
+        canvas.value.width = W; canvas.value.height = H;
+        ctx = canvas.value.getContext("2d");
+
+        loadingMsg.value = "กำลังโหลดตัวตรวจจับ (ครั้งแรกใช้เน็ต)...";
+        const vision = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+        const HAND_URL="https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+        const FACE_URL="https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+        // ลอง GPU ก่อน ถ้าไม่ได้ (iPad/Safari บางรุ่น) ค่อยใช้ CPU
+        async function mkHand(d){ return HandLandmarker.createFromOptions(vision,{
+          baseOptions:{ modelAssetPath:HAND_URL, delegate:d }, runningMode:"VIDEO", numHands:2 }); }
+        async function mkFace(d){ return FaceLandmarker.createFromOptions(vision,{
+          baseOptions:{ modelAssetPath:FACE_URL, delegate:d }, runningMode:"VIDEO",
+          numFaces:1, outputFaceBlendshapes:false }); }
+        try{ hand = await mkHand("GPU"); }catch{ hand = await mkHand("CPU"); }
+        try{ face = await mkFace("GPU"); }catch{ face = await mkFace("CPU"); }
+
+        state.value = "IDLE";
+        requestAnimationFrame(loop);
+      }catch(e){
+        console.error(e);
+        state.value = "START";
+        errorMsg.value = "เปิดกล้องไม่ได้: " + (e.message||e) + " — ต้องเปิดไฟล์ผ่าน https หรือ localhost และอนุญาตกล้อง";
+      }
+    }
+
+    // ── ลูปหลัก ──
+    function loop(){
+      requestAnimationFrame(loop);
+      const v = video.value;
+      if(!ctx || !v || v.readyState < 2) return;
+      const ts = performance.now();
+
+      // วาดวิดีโอแบบกระจก
+      ctx.save(); ctx.scale(-1,1); ctx.drawImage(v,-W,0,W,H); ctx.restore();
+      // เลเยอร์ดำจางทับกล้อง กันภาพสว่างจนผลไม้กลืนพื้นหลัง (กล้อง auto-exposure)
+      ctx.fillStyle="rgba(0,0,0,.28)"; ctx.fillRect(0,0,W,H);
+
+      // ตรวจจับตามสถานะ — จำกัดที่ ~25fps ลดภาระ MediaPipe (วาด/เกมยังลื่นทุกเฟรม)
+      if(ts - lastDetect >= 40){
+        lastDetect = ts;
+        if(state.value==="IDLE" || state.value==="ARMING" || state.value==="GAME_OVER"){
+          detectHands(ts);
+        } else if(state.value==="PLAYING"){
+          detectMouth(ts);
+        }
+      }
+
+      // ตรรกะเกม
+      if(state.value==="IDLE" || state.value==="GAME_OVER") decorRain();
+      if(state.value==="ARMING") tickArming(ts);
+      if(state.value==="PLAYING") tickPlaying(ts);
+
+      if(particles.length) updateParticles();   // เศษระเบิดวิ่งต่อจนจบแม้เปลี่ยนสถานะ
+    }
+
+    // มือ: นับมือที่ข้อมืออยู่ครึ่งบน
+    function detectHands(ts){
+      let up = 0;
+      try{
+        const r = hand.detectForVideo(video.value, ts);
+        if(r.landmarks) for(const lm of r.landmarks){ if(lm[0] && lm[0].y < HANDS_UP_Y) up++; }
+      }catch{}
+      const bothUp = up >= 2;
+
+      if(state.value==="IDLE" || state.value==="GAME_OVER"){
+        if(bothUp) startArming(ts);
+      } else if(state.value==="ARMING"){
+        if(bothUp){
+          if(!ranHoldSince) ranHoldSince = ts;
+          holdProgress.value = Math.min(1,(ts-ranHoldSince)/(HOLD_SEC*1000));
+        }else{
+          ranHoldSince = 0; holdProgress.value = 0;   // มือตก → รีเซ็ต
+          if(countdownNum.value>0){ /* ระหว่างนับถอยหลังปล่อยได้แล้ว */ }
+        }
+      }
+    }
+
+    // ปาก: วัดการอ้าจากอัตราส่วน (สูงริมฝีปาก/กว้างปาก) — ไม่ใช้ blendshapes จึงเบากว่ามาก
+    function detectMouth(ts){
+      mouth = null; jaw = 0;
+      try{
+        const r = face.detectForVideo(video.value, ts);
+        const lm = r.faceLandmarks && r.faceLandmarks[0];
+        if(lm){
+          const mx = (lm[13].x + lm[14].x)/2, my = (lm[13].y + lm[14].y)/2;
+          mouth = { x:(1-mx)*W, y:my*H };          // กระจก: 1-x
+          const gap  = Math.hypot(lm[13].x-lm[14].x, lm[13].y-lm[14].y);   // ระยะเปิดริมฝีปาก
+          const wide = Math.hypot(lm[61].x-lm[291].x, lm[61].y-lm[291].y); // ความกว้างปาก
+          jaw = wide>0 ? gap/wide : 0;             // อัตราส่วน: อ้ากว้าง=ค่าสูง
+        }
+      }catch{}
+    }
+
+    function startArming(ts){
+      state.value="ARMING"; ranHoldSince=ts; holdProgress.value=0; countdownNum.value=0;
+    }
+
+    // กดปุ่มเริ่ม (สำรองเมื่อกล้องจับมือไม่ได้) → ข้ามการยกมือ เริ่มนับถอยหลังทันที
+    function manualStart(){
+      state.value="ARMING"; ranHoldSince=0; holdProgress.value=1;
+      armStart = performance.now(); countdownNum.value = COUNTDOWN;
+    }
+
+    function tickArming(ts){
+      if(countdownNum.value===0 && holdProgress.value>=1){
+        // ยกค้างครบ → เริ่มนับถอยหลัง
+        armStart = ts; countdownNum.value = COUNTDOWN;
+      }
+      if(countdownNum.value>0){
+        const left = COUNTDOWN - (ts-armStart)/1000;
+        countdownNum.value = Math.max(0,Math.ceil(left));
+        if(left<=0) startPlaying(ts);
+      }
+    }
+
+    function startPlaying(ts){
+      state.value="PLAYING";
+      score.value=0; streak.value=0; bestCombo.value=0; eaten.value=0; isNewBest.value=false;
+      timeLeft.value=ROUND; fruits=[]; particles=[]; lastSpawn=0; playStart=ts;
+    }
+
+    function tickPlaying(ts){
+      const elapsed = (ts-playStart)/1000;
+      timeLeft.value = Math.max(0, ROUND - elapsed);
+
+      // ปล่อยผลไม้ (ถี่ขึ้นเรื่อยๆ)
+      const interval = SPAWN_MS * (1 - Math.min(0.45, elapsed/ROUND*0.5));
+      if(ts-lastSpawn > interval){ spawn(elapsed); lastSpawn = ts; }
+
+      updateFruits(elapsed, true);
+      drawMouth();
+
+      if(timeLeft.value<=0) endGame();
+    }
+
+    function spawn(elapsed){
+      const bad = Math.random() < 0.16;
+      const emoji = bad ? BAD[(Math.random()*BAD.length)|0] : GOOD[(Math.random()*GOOD.length)|0];
+      fruits.push({
+        x: 90*S + Math.random()*(W-180*S), y:-70*S,
+        vy: (4 + Math.random()*2) * (1 + elapsed/ROUND*0.9) * S,
+        size: 78*S, emoji, bad, wob:Math.random()*6.28, gone:false
+      });
+    }
+
+    function updateFruits(elapsed, live){
+      ctx.textAlign="center"; ctx.textBaseline="middle";
+      for(const f of fruits){
+        f.y += f.vy;
+        f.wob += 0.05;
+        const dx = f.x + Math.sin(f.wob)*8;
+        ctx.save();
+        // พื้นมืดนุ่มๆ ประจำผลไม้แต่ละลูก (ไล่โปร่งที่ขอบ) → สีสดชัดคงที่เหมือนหน้าแรก
+        const hr = f.size*0.66;
+        const g = ctx.createRadialGradient(dx,f.y,hr*0.15, dx,f.y,hr);
+        g.addColorStop(0,"rgba(0,0,0,.6)");
+        g.addColorStop(0.6,"rgba(0,0,0,.42)");
+        g.addColorStop(1,"rgba(0,0,0,0)");
+        ctx.fillStyle=g; ctx.beginPath(); ctx.arc(dx,f.y,hr,0,6.28); ctx.fill();
+        ctx.font = f.size+"px serif";
+        ctx.fillText(f.emoji, dx, f.y);
+        ctx.restore();
+
+        if(live && mouth && jaw>JAW_OPEN && !f.gone){
+          const d = Math.hypot(dx-mouth.x, f.y-mouth.y);
+          if(d < EAT_RADIUS*S){ eatFruit(f, dx, f.y); }
+        }
+        if(f.y > H+80 && !f.gone){
+          f.gone = true;
+          if(live && !f.bad) streak.value = 0;   // ปล่อยหลุด → คอมโบขาด
+        }
+      }
+      fruits = fruits.filter(f=>!f.gone && f.y<=H+80);
+    }
+
+
+    function eatFruit(f, x, y){
+      f.gone = true;
+      if(f.bad){ score.value=Math.max(0,score.value-1); streak.value=0; flashCombo(true);
+                 burst(x,y,["#3A3A44","#6B6B78","#FF6A00","#FFC107"],22); }
+      else{ score.value += 1; streak.value++; eaten.value++;
+            bestCombo.value=Math.max(bestCombo.value,streak.value); flashCombo(false);
+            burst(x,y,["#FFD23F","#FF4D8D","#35E0A1","#FF8A3D","#FFFFFF"],18); }
+    }
+
+    // สร้างเศษกระจายตอนผลไม้ระเบิด
+    function burst(x,y,colors,n){
+      for(let i=0;i<n;i++){
+        const a = Math.random()*6.28, sp = (4 + Math.random()*9)*S;
+        particles.push({ x, y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp - 3*S,
+          r: (5 + Math.random()*9)*S, life:1,
+          color: colors[(Math.random()*colors.length)|0] });
+      }
+      particles.push({ ring:true, x, y, r:10*S, life:1 }); // วงคลื่นกระแทก
+    }
+
+    function updateParticles(){
+      for(const p of particles){
+        if(p.ring){ p.r += 9*S; p.life -= 0.06;
+          ctx.save(); ctx.globalAlpha=Math.max(0,p.life);
+          ctx.strokeStyle="rgba(255,255,255,.9)"; ctx.lineWidth=4*S;
+          ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,6.28); ctx.stroke(); ctx.restore();
+        }else{
+          p.x += p.vx; p.y += p.vy; p.vy += 0.5*S; p.vx *= 0.98; p.life -= 0.028;
+          ctx.save(); ctx.globalAlpha=Math.max(0,p.life);
+          ctx.fillStyle=p.color; ctx.beginPath();
+          ctx.arc(p.x,p.y,p.r*p.life,0,6.28); ctx.fill(); ctx.restore();
+        }
+      }
+      particles = particles.filter(p=>p.life>0);
+    }
+    function flashCombo(){ lastComboFlash = performance.now(); }
+
+    function drawMouth(){
+      if(!mouth) return;
+      const open = jaw>JAW_OPEN;
+      ctx.beginPath(); ctx.arc(mouth.x,mouth.y,EAT_RADIUS*0.6*S,0,6.28);
+      ctx.lineWidth=3; ctx.strokeStyle = open?"rgba(53,224,161,.5)":"rgba(255,255,255,.15)";
+      ctx.stroke();
+      if(open){ ctx.fillStyle="rgba(53,224,161,.08)"; ctx.fill(); }
+    }
+
+    // ผลไม้ตกประดับหน้า IDLE / GAME_OVER
+    function decorRain(){
+      if(!decorInit || fruits.length<8){
+        for(let i=fruits.length;i<10;i++)
+          fruits.push({ x:Math.random()*W, y:Math.random()*H-H, vy:1.5+Math.random()*2,
+            size:60*S, emoji:GOOD[(Math.random()*GOOD.length)|0], bad:false, wob:Math.random()*6.28, gone:false });
+        decorInit = true;
+      }
+      ctx.globalAlpha=.55; updateFruits(0,false); ctx.globalAlpha=1;
+      fruits.forEach(f=>{ if(f.y>H+80){ f.y=-60; f.x=Math.random()*W; f.gone=false; } });
+    }
+
+    function endGame(){
+      state.value="GAME_OVER"; fruits=[]; decorInit=false;
+      if(score.value>highScore.value){ highScore.value=score.value; isNewBest.value=true; saveBest(score.value); }
+    }
+
+    return { state, loadingMsg, errorMsg, score, streak, bestCombo, eaten,
+             timeLeft, countdownNum, holdProgress, highScore, isNewBest,
+             ROUND, video, canvas, init, manualStart };
+  }
+}).mount("#app");
+</script>
+</body>
+</html>
